@@ -2,21 +2,40 @@ from math import isfinite
 
 def analyze(data):
     points = data['points']
-    if len(points) < 2:
+    if not isinstance(points, list) or len(points) < 2:
         raise ValueError('At least two points required')
-    for x,y in points:
-        if not all(type(v) in (int,float) and isfinite(v) for v in (x,y)):
-            raise ValueError('Distances and elevations must be finite')
+    for point in points:
+        if (not isinstance(point, (list, tuple)) or len(point) != 2 or
+                not all(type(value) in (int, float) and isfinite(value) for value in point)):
+            raise ValueError('Each point needs a finite distance and elevation')
     sections = []
-    for (a,b),(c,d) in zip(points,points[1:]):
-        if c <= a:
+    for (start, low), (end, high) in zip(points, points[1:]):
+        distance = end - start
+        if distance <= 0:
             raise ValueError('Distances must strictly increase')
-        sections.append((a,c,d-b,100*(d-b)/(c-a)))
-    steepest = max(sections,key=lambda row:row[3])
-    return {'gainMeters':sum(max(0,r[2]) for r in sections),
-            'lossMeters':sum(max(0,-r[2]) for r in sections),
-            'maxUphillPercent':round(max(0,steepest[3]),6),
-            'steepestUphillMeters':list(steepest[:2]) if steepest[3] > 0 else None}
+        rise = high - low
+        if not all(isfinite(value) for value in (distance, rise)):
+            raise ValueError('A section exceeds the supported numeric range')
+        grade = 100 * (rise / distance)
+        if not isfinite(grade):
+            raise ValueError('A section grade exceeds the supported numeric range')
+        sections.append((start, end, rise, grade))
+    uphill = max(sections, key=lambda row: row[3])
+    downhill = min(sections, key=lambda row: row[3])
+    distance = points[-1][0] - points[0][0]
+    gain = sum(max(0, row[2]) for row in sections)
+    loss = sum(max(0, -row[2]) for row in sections)
+    if not all(isfinite(value) for value in (distance, gain, loss)):
+        raise ValueError('The profile exceeds the supported numeric range')
+    return {
+        'gainMeters': gain,
+        'lossMeters': loss,
+        'maxUphillPercent': round(max(0, uphill[3]), 6),
+        'steepestUphillMeters': list(uphill[:2]) if uphill[3] > 0 else None,
+        'distanceMeters': distance,
+        'maxDownhillPercent': round(max(0, -downhill[3]), 6),
+        'steepestDownhillMeters': list(downhill[:2]) if downhill[3] < 0 else None,
+    }
 
 if __name__ == "__main__":
     import json

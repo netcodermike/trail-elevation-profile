@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import subprocess
 import sys
+from app import analyze
 
 root = Path(__file__).resolve().parent
 spec = json.loads((root / "check.json").read_text(encoding="utf-8"))
@@ -11,4 +12,8 @@ report = json.loads(result.stdout)
 assert all(report[key] == value for key, value in spec["expected"].items()), report
 invalid = subprocess.run([*command, "check.json"], cwd=root, capture_output=True, text=True)
 assert invalid.returncode == 2 and invalid.stderr, "Malformed input was accepted"
-print("Sample and invalid input checks passed.")
+assert report["distanceMeters"] == 1000 and report["steepestDownhillMeters"] == [500, 800]
+assert report["maxDownhillPercent"] == 6.666667
+assert analyze({"points": [[4, 8], [6, 8]]})["steepestDownhillMeters"] is None
+assert analyze({"points": [[0, 0], [1e308, 1e308]]})["maxUphillPercent"] == 100
+print("Sample, descent, flat, large finite grade, and invalid input checks passed.")
